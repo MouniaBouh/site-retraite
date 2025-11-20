@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Simulateur Retraite 2025 - Complet</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .card-header-custom { background-color: #0d6efd; color: white; }
+        .result-success { background-color: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
+        .result-fail { background-color: #f8d7da; color: #842029; border: 1px solid #f5c6cb; }
+        .bonus-badge { font-size: 0.9em; margin-right: 5px; }
+    </style>
+</head>
+<body class="bg-light">
+<div class="container mt-5 mb-5">
+    <div class="card shadow">
+        <div class="card-header card-header-custom text-center">
+            <h3>Simulateur Retraite</h3>
+        </div>
+        <div class="card-body p-4">
+            <form th:action="@{/calcul}" th:object="${donnees}" method="post">
+
+                <h5 class="text-primary border-bottom pb-2">1. État Civil</h5>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Date de naissance</label>
+                        <input type="date" class="form-control" th:field="*{dateNaissance}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Nombre d'enfants</label>
+                        <input type="number" class="form-control" th:field="*{nbEnfant}" min="0" value="0">
+                        <small class="text-muted">+8 trimestres/enf. | +10% si >= 3</small>
+                    </div>
+                </div>
+
+                <h5 class="text-primary border-bottom pb-2 mt-4">2. Situation Handicap</h5>
+                <div class="row mb-3 bg-light p-2 rounded mx-0">
+                    <div class="col-md-6">
+                        <label class="form-label">Taux d'incapacité (%)</label>
+                        <input type="number" class="form-control" th:field="*{tauxIncapacite}" min="0" max="100" placeholder="0">
+                        <small class="text-muted">Min. 50% pour départ anticipé</small>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Dont trimestres cotisés avec ce handicap</label>
+                        <input type="number" class="form-control" th:field="*{trimestresHandicap}" min="0" placeholder="0">
+                        <small class="text-muted">Pour calcul de la majoration</small>
+                    </div>
+                </div>
+
+                <h5 class="text-primary border-bottom pb-2 mt-4">3. Carrière</h5>
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Salaire Annuel Moyen (€)</label>
+                        <input type="number" step="0.01" class="form-control" th:field="*{revenuAnnuelBrut}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Total Trimestres Cotisés</label>
+                        <input type="number" class="form-control" th:field="*{trimestresAcquis}" required>
+                        <small class="text-muted">Relevé carrière (hors enfants)</small>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Trimestres avant 20 ans</label>
+                        <input type="number" class="form-control" th:field="*{nbTrimJeune}" min="0" value="0">
+                    </div>
+                </div>
+
+                <h5 class="text-primary border-bottom pb-2 mt-4">4. Réversion</h5>
+                <div class="p-3 border rounded">
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" th:field="*{demandeReversion}" id="chkRev" onchange="toggleRev()">
+                        <label class="form-check-label fw-bold" for="chkRev">Demander réversion</label>
+                    </div>
+                    <div class="row d-none" id="boxRev">
+                        <div class="col-md-6">
+                            <label class="form-label">Retraite défunt (€/an)</label>
+                            <input type="number" step="0.01" class="form-control" th:field="*{retraiteBaseDefunt}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Vos ressources (€/an)</label>
+                            <input type="number" step="0.01" class="form-control" th:field="*{ressourcesPersonnelles}">
+                            <small class="text-danger">Plafond 2025 : 24 710,40 €</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="text-center mt-4">
+                    <button type="submit" class="btn btn-primary btn-lg px-5">Lancer la simulation</button>
+                </div>
+            </form>
+
+            <div th:if="${resultat != null}" class="mt-5 p-4 rounded text-center"
+                 th:classappend="${resultat > 0} ? 'result-success' : 'result-fail'">
+
+                <h2 class="fw-bold">Résultat</h2>
+                <div class="row justify-content-center mt-3 text-secondary">
+                    <div class="col-auto border-end">Trimestres Requis: <b th:text="${trimestresRequis}"></b></div>
+                    <div class="col-auto border-end">Vos Trimestres: <b th:text="${trimestresTotal}"></b></div>
+                    <div class="col-auto">Âge Légal: <b th:text="${ageLegal} + ' ans'"></b></div>
+                </div>
+                <hr>
+
+                <div th:if="${resultat > 0}">
+                    <h3>Pension Annuelle Nette :</h3>
+                    <h1 class="display-4 fw-bold"
+                        th:text="${#numbers.formatDecimal(resultat, 1, 'COMMA', 2, 'POINT')} + ' €'"></h1>
+                    <p class="mt-2" th:text="${message}"></p>
+
+                    <div class="mt-3">
+                        <span th:if="${donnees.nbEnfant >= 3}" class="badge bg-success bonus-badge">+10% Famille</span>
+                        <span th:if="${donnees.tauxIncapacite >= 50}" class="badge bg-primary bonus-badge">Taux Plein (Handicap)</span>
+                        <span th:if="${donnees.tauxIncapacite >= 50 && donnees.trimestresHandicap > 0}" class="badge bg-warning text-dark bonus-badge">+ Majoration Handicap (Calculée)</span>
+                        <span th:if="${donnees.demandeReversion && donnees.ressourcesPersonnelles < 24710.40}" class="badge bg-info text-dark bonus-badge">+ Réversion</span>
+                    </div>
+                </div>
+
+                <div th:if="${resultat == 0}">
+                    <h3 class="text-danger">Retraite impossible pour le moment.</h3>
+                    <p th:text="${message}"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function toggleRev() {
+        var c = document.getElementById('chkRev');
+        var b = document.getElementById('boxRev');
+        if(c.checked) b.classList.remove('d-none');
+        else b.classList.add('d-none');
+    }
+    toggleRev();
+</script>
+</body>
+</html>
